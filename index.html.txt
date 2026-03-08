@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+
+<link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+
+<title>Tier List da Resenha</title>
+
+<style>
+
+body{
+font-family:Garamond,"Times New Roman",serif;
+background:#1e1e1e;
+color:white;
+text-align:center;
+margin:0;
+}
+
+h1{
+font-family:'Anton',sans-serif;
+font-size:42px;
+letter-spacing:3px;
+margin:12px 0;
+}
+
+.container{
+width:96%;
+margin:auto;
+}
+
+.tier{
+display:flex;
+height:80px;
+margin:4px 0;
+border-radius:6px;
+box-shadow:0 1px 3px rgba(0,0,0,0.4);
+position:relative;
+}
+
+.label{
+width:180px;
+display:flex;
+align-items:center;
+justify-content:center;
+}
+
+.label textarea{
+width:100%;
+height:100%;
+border:none;
+background:transparent;
+text-align:center;
+font-size:18px;
+font-family:Calibri;
+resize:none;
+color:black;
+}
+
+.dropzone{
+flex:1;
+background:#2b2b2b;
+display:flex;
+align-items:center;
+gap:4px;
+padding:4px;
+overflow-x:auto;
+}
+
+.controls{
+width:80px;
+background:#2b2b2b;
+display:grid;
+grid-template-columns:40px 40px;
+grid-template-rows:40px 40px;
+justify-items:center;
+align-items:center;
+}
+
+.controls button{
+width:28px;
+height:28px;
+background:#3a3a3a;
+border:none;
+border-radius:6px;
+color:white;
+cursor:pointer;
+}
+
+.controls button:hover{
+background:#555;
+}
+
+.item{
+width:60px;
+height:60px;
+border-radius:6px;
+overflow:hidden;
+cursor:grab;
+}
+
+.item img{
+width:100%;
+height:100%;
+object-fit:cover;
+pointer-events:none;
+}
+
+.selected{
+outline:3px solid #00aaff;
+}
+
+#items{
+margin-top:10px;
+background:#333;
+padding:6px;
+display:flex;
+flex-wrap:wrap;
+gap:5px;
+min-height:140px;
+}
+
+.buttons{
+margin-top:120px;
+opacity:0.85;
+}
+
+.buttons button{
+margin:6px;
+padding:8px 16px;
+background:#444;
+border:none;
+color:white;
+border-radius:6px;
+cursor:pointer;
+font-size:14px;
+}
+
+.buttons button:hover{
+background:#666;
+}
+
+.trash{
+display:flex;
+align-items:center;
+justify-content:center;
+gap:6px;
+width:140px;
+margin:25px auto 40px auto;
+padding:8px;
+background:#550000;
+border-radius:8px;
+cursor:pointer;
+}
+
+.color-picker{
+position:fixed;
+background:#2b2b2b;
+padding:14px;
+border-radius:10px;
+display:none;
+flex-direction:column;
+gap:10px;
+z-index:10000;
+box-shadow:0 10px 25px rgba(0,0,0,0.9);
+}
+
+.palette{
+display:grid;
+grid-template-columns:repeat(5,22px);
+gap:6px;
+}
+
+.color-swatch{
+width:22px;
+height:22px;
+border-radius:4px;
+cursor:pointer;
+border:2px solid #444;
+}
+
+.color-swatch:hover{
+border:2px solid white;
+}
+
+.color-actions{
+display:flex;
+gap:6px;
+justify-content:center;
+}
+
+.color-actions button{
+background:#444;
+border:none;
+padding:4px 10px;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+
+.S{background:#7fbfff}
+.A{background:#7fff7f}
+.B{background:#ffff7f}
+.C{background:#ffbf7f}
+.D{background:#ff7f7f}
+
+</style>
+</head>
+
+<body>
+
+<h1>TIER LIST DA RESENHA</h1>
+
+<div class="container" id="tiers"></div>
+
+<div id="items"></div>
+
+<div class="buttons">
+
+<button onclick="uploadImages()">➕ Imagens</button>
+<button onclick="addTier()">➕ Tier</button>
+<button onclick="undo()">↺ Desfazer</button>
+<button onclick="redo()">↻ Refazer</button>
+
+</div>
+
+<div class="trash" onclick="deleteSelected()">🗑 Apagar</div>
+
+<input type="file" id="imageUpload" accept="image/*" multiple hidden>
+
+<div class="color-picker" id="colorMenu">
+
+<div class="palette">
+<div class="color-swatch" style="background:#ff7f7f" onclick="quickColor('#ff7f7f')"></div>
+<div class="color-swatch" style="background:#ffbf7f" onclick="quickColor('#ffbf7f')"></div>
+<div class="color-swatch" style="background:#ffff7f" onclick="quickColor('#ffff7f')"></div>
+<div class="color-swatch" style="background:#7fff7f" onclick="quickColor('#7fff7f')"></div>
+<div class="color-swatch" style="background:#7fbfff" onclick="quickColor('#7fbfff')"></div>
+</div>
+
+<input type="color" id="colorInput">
+
+<div class="color-actions">
+<button onclick="confirmColor()">OK</button>
+<button onclick="closeColorPicker()">Cancelar</button>
+</div>
+
+</div>
+
+<script>
+
+const tierNames=["EXCELENTE","BOM","MÉDIO","RUIM","PÉSSIMO"]
+const tierColors=["S","A","B","C","D"]
+
+let counter=0
+let selectedItems=new Set()
+
+let historyStack=[]
+let redoStack=[]
+let draggedGroup=[]
+let currentTier=null
+
+function saveState(){
+historyStack.push(document.body.innerHTML)
+redoStack=[]
+}
+
+function undo(){
+if(historyStack.length===0)return
+redoStack.push(document.body.innerHTML)
+document.body.innerHTML=historyStack.pop()
+initialize()
+}
+
+function redo(){
+if(redoStack.length===0)return
+historyStack.push(document.body.innerHTML)
+document.body.innerHTML=redoStack.pop()
+initialize()
+}
+
+function createTier(name,color){
+
+const tier=document.createElement("div")
+tier.className="tier"
+
+tier.innerHTML=`
+<div class="label ${color}">
+<textarea>${name}</textarea>
+</div>
+
+<div class="dropzone"></div>
+
+<div class="controls">
+<button onclick="moveUp(this)">▲</button>
+<button onclick="openColorPicker(event,this)">⚙</button>
+<button onclick="moveDown(this)">▼</button>
+<button onclick="deleteTier(this)">🗑</button>
+</div>
+`
+
+return tier
+}
+
+function buildDefaultTiers(){
+tierNames.forEach((name,i)=>{
+tiers.appendChild(createTier(name,tierColors[i]))
+})
+}
+
+function initialize(){
+
+document.querySelectorAll(".item").forEach(item=>{
+
+item.onclick=e=>{
+
+if(!e.ctrlKey){
+selectedItems.forEach(i=>i.classList.remove("selected"))
+selectedItems.clear()
+}
+
+if(selectedItems.has(item)){
+item.classList.remove("selected")
+selectedItems.delete(item)
+}else{
+item.classList.add("selected")
+selectedItems.add(item)
+}
+
+}
+
+item.ondragstart=e=>{
+draggedGroup=selectedItems.has(item)?[...selectedItems]:[item]
+}
+
+})
+
+document.querySelectorAll(".dropzone,#items,.trash").forEach(zone=>{
+
+zone.ondragover=e=>e.preventDefault()
+
+zone.ondrop=e=>{
+e.preventDefault()
+
+if(e.dataTransfer.files.length){
+handleFiles(e.dataTransfer.files)
+return
+}
+
+saveState()
+
+draggedGroup.forEach(item=>{
+if(zone.classList.contains("trash"))item.remove()
+else zone.appendChild(item)
+})
+
+}
+
+})
+
+}
+
+function handleFiles(files){
+
+[...files].forEach(file=>{
+
+if(!file.type.startsWith("image"))return
+
+const reader=new FileReader()
+
+reader.onload=e=>{
+
+counter++
+
+const div=document.createElement("div")
+div.className="item"
+div.id="item"+counter
+div.draggable=true
+
+div.innerHTML=`<img src="${e.target.result}">`
+
+items.appendChild(div)
+
+initialize()
+
+}
+
+reader.readAsDataURL(file)
+
+})
+
+}
+
+/* CORREÇÃO BOTÃO IMAGENS */
+
+function uploadImages(){
+const input=document.getElementById("imageUpload")
+input.value=null
+input.click()
+}
+
+document.getElementById("imageUpload").addEventListener("change",function(e){
+handleFiles(e.target.files)
+})
+
+function addTier(){
+saveState()
+tiers.appendChild(createTier("NOVA TIER",""))
+initialize()
+}
+
+function deleteTier(btn){
+saveState()
+btn.closest(".tier").remove()
+}
+
+function deleteSelected(){
+
+if(selectedItems.size===0)return
+
+saveState()
+
+selectedItems.forEach(item=>item.remove())
+selectedItems.clear()
+
+}
+
+function moveUp(btn){
+saveState()
+const tier=btn.closest(".tier")
+const prev=tier.previousElementSibling
+if(prev)prev.before(tier)
+}
+
+function moveDown(btn){
+saveState()
+const tier=btn.closest(".tier")
+const next=tier.nextElementSibling
+if(next)next.after(tier)
+}
+
+function openColorPicker(e,btn){
+
+currentTier=btn.closest(".tier")
+
+const menu=document.getElementById("colorMenu")
+
+menu.style.display="flex"
+menu.style.left=(e.clientX-170)+"px"
+menu.style.top=e.clientY+"px"
+
+}
+
+function quickColor(color){
+document.getElementById("colorInput").value=color
+}
+
+function closeColorPicker(){
+document.getElementById("colorMenu").style.display="none"
+}
+
+function confirmColor(){
+
+saveState()
+
+const color=document.getElementById("colorInput").value
+currentTier.querySelector(".label").style.background=color
+
+closeColorPicker()
+
+}
+
+document.addEventListener("click",function(e){
+
+const menu=document.getElementById("colorMenu")
+
+if(!menu.contains(e.target) && !e.target.closest(".controls")){
+menu.style.display="none"
+}
+
+})
+
+document.addEventListener("keydown",e=>{
+
+if(e.ctrlKey&&e.key==="z"){e.preventDefault();undo()}
+if(e.ctrlKey&&e.key==="y"){e.preventDefault();redo()}
+
+if(e.key==="Delete"){
+deleteSelected()
+}
+
+})
+
+buildDefaultTiers()
+initialize()
+
+</script>
+
+</body>
+</html>
